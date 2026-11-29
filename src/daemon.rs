@@ -76,9 +76,12 @@ fn build(player: &Player, info: &Info, found: &Option<Found>, ep: &Option<String
     if let Some(f) = found {
         if let Some(link) = &f.link {
             activity["details_url"] = json!(link);
-            activity["buttons"] = json!([{"label": format!("View on {}", f.source), "url": link}]);
         }
     }
+    activity["buttons"] = json!([
+        {"label": "Portfolio", "url": "https://arshnah.in"},
+        {"label": "List", "url": "https://wayledge.wayledge.workers.dev/arsh"},
+    ]);
     activity
 }
 
