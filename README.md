@@ -1,26 +1,28 @@
 # vlc-rpc
 
-Discord rich presence for VLC on Linux. Shows what you are watching with the poster, episode, a progress bar and a paused state.
+Discord rich presence for VLC on Linux and Windows. Shows what you are watching with the poster, episode, a progress bar and a paused state.
 
-- Reads VLC over MPRIS, no VLC setup needed
+- Reads VLC over MPRIS on Linux (no VLC setup needed) and over VLC's web interface on Windows
 - Parses the file name for show, season, episode and year
 - Posters from AniList (anime) and Cinemeta (shows and movies), no API keys
 - Episode titles for shows
-- Small GTK4 window to set the name, cover, season, episode and episode title by hand
+- Small window to set the name, cover, season, episode and episode title by hand (GTK4 on Linux, egui on Windows)
 
-## Requirements
+## Linux
+
+### Requirements
 
 - `playerctl`
 - Rust, plus GTK4 development files for the GUI
 
-## Build
+### Build
 
 ```
 cargo build --release --features gui
 install -m755 target/release/vlc-rpc target/release/vlc-rpc-gui ~/.local/bin/
 ```
 
-## Run
+### Run
 
 As a user service:
 
@@ -42,9 +44,47 @@ Save it as `~/.config/systemd/user/vlc-rpc.service`, then `systemctl --user enab
 
 Open `vlc-rpc-gui` while a file is playing to override what is shown. Overrides live in `~/.config/vlc-rpc/overrides.json`.
 
+## Windows
+
+### VLC setup
+
+VLC on Windows has no MPRIS, so vlc-rpc reads VLC's web interface instead. Turn it on once:
+
+1. In VLC, open Tools > Preferences and set Show settings to All.
+2. Interface > Main interfaces: tick Web.
+3. Interface > Main interfaces > Lua: set a Lua HTTP password.
+4. Save and restart VLC.
+
+vlc-rpc reads the password and port from VLC's own settings (`%APPDATA%\vlc\vlcrc`), so there is nothing else to configure. To override them, set `VLC_RPC_HTTP_PASSWORD` and `VLC_RPC_HTTP_PORT`.
+
+### Build
+
+Only Rust is needed. The GUI uses egui, so there is no GTK to install.
+
+```powershell
+cargo build --release --features gui
+$dir = "$env:LOCALAPPDATA\Programs\vlc-rpc"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item target\release\vlc-rpc.exe, target\release\vlc-rpc-gui.exe $dir
+```
+
+### Run
+
+`vlc-rpc.exe` runs without a console window. To start it at login and start it now:
+
+```powershell
+$exe = "$env:LOCALAPPDATA\Programs\vlc-rpc\vlc-rpc.exe"
+New-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name vlc-rpc -Value "`"$exe`"" -Force | Out-Null
+Start-Process $exe
+```
+
+Only one copy runs at a time. Start it from a terminal to see its log, and stop it with `Stop-Process -Name vlc-rpc`.
+
+Open `vlc-rpc-gui.exe` while a file is playing to override what is shown. Overrides live in `%APPDATA%\vlc-rpc\overrides.json`.
+
 ## Config
 
-Set `VLC_RPC_CLIENT_ID` to your own Discord application ID. The application name is what Discord shows as the card header.
+Set `VLC_RPC_CLIENT_ID` to your own Discord application ID. The application name is what Discord shows as the card header. On Windows use `setx VLC_RPC_CLIENT_ID <id>` and restart vlc-rpc.
 
 ## License
 
