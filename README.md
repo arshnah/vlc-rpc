@@ -7,6 +7,7 @@ Discord rich presence for VLC on Linux and Windows. Shows what you are watching 
 - Posters from AniList (anime) and Cinemeta (shows and movies), no API keys
 - Episode titles for shows
 - Small window to set the name, cover, season, episode and episode title by hand (GTK4 on Linux, egui on Windows)
+- Covers can be a web link or a file on your computer (see Local covers)
 
 ## Linux
 
@@ -81,6 +82,17 @@ Start-Process $exe
 Only one copy runs at a time. Start it from a terminal to see its log, and stop it with `Stop-Process -Name vlc-rpc`.
 
 Open `vlc-rpc-gui.exe` while a file is playing to override what is shown. Overrides live in `%APPDATA%\vlc-rpc\overrides.json`.
+
+## Local covers
+
+The cover field takes a web link or an image file on your computer (`C:\Users\me\Pictures\poster.jpg`, `file:///C:/...`, `~/poster.png`). On Windows you can also press Browse or drop an image onto the window.
+
+Discord can only show images it can load from the web, so a local file is uploaded once to catbox.moe, an anonymous image host, and the link is sent to Discord. The link is remembered per file (cache folder, `vlc-rpc/uploads-v1.json`), so a file is only uploaded again after it changes. The upload is always named `cover.<ext>`, so the real file name is never sent.
+
+- Uploaded images are public to anyone who has the link. Only use images you are happy to share.
+- jpg, png, webp and gif, up to 10 MB.
+- If an upload fails, the looked-up poster is shown instead and the upload is retried every two minutes. Start vlc-rpc from a terminal to see the reason.
+- To use another host, set `VLC_RPC_UPLOAD_URL`. It must accept a multipart form with `reqtype=fileupload` and `fileToUpload` and answer with the file URL as plain text.
 
 ## Config
 

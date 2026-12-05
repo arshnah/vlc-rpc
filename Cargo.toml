@@ -18,10 +18,14 @@ gtk4 = { version = "0.10", optional = true, features = ["v4_6"] }
 base64 = "0.22"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Threading"] }
 eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow"] }
+# eframe is built without default features, which drops clipboard support (Ctrl+V did nothing); this turns it back on
+egui-winit = { version = "0.37", optional = true, default-features = false, features = ["clipboard"] }
+# native file picker for the Browse button
+rfd = { version = "0.15", optional = true, default-features = false }
 image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "webp"] }
 
 [features]
-gui = ["dep:gtk4", "dep:eframe", "dep:image"]
+gui = ["dep:gtk4", "dep:eframe", "dep:egui-winit", "dep:rfd", "dep:image"]
 
 [lib]
 name = "vlc_rpc"

@@ -1,3 +1,4 @@
+pub mod cover;
 pub mod daemon;
 pub mod ipc;
 pub mod lookup;

@@ -2,7 +2,7 @@ use eframe::egui;
 use std::io::Read;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
-use vlc_rpc::{lookup, overrides, parse, player};
+use vlc_rpc::{cover, lookup, overrides, parse, player};
 
 const WAITING: &str = "Waiting for VLC...";
 const COVER_SIZE: egui::Vec2 = egui::vec2(130.0, 195.0);
@@ -50,10 +50,17 @@ fn watch_player(ctx: egui::Context) -> Receiver<Option<(String, String)>> {
     rx
 }
 
-fn fetch_cover(url: &str) -> Option<egui::ColorImage> {
-    let resp = ureq::get(url).timeout(Duration::from_secs(8)).call().ok()?;
-    let mut buf = Vec::new();
-    resp.into_reader().take(20_000_000).read_to_end(&mut buf).ok()?;
+/// Loads the preview image from a web address or from a file on this computer.
+fn fetch_cover(source: &str) -> Option<egui::ColorImage> {
+    let buf = if let Some(path) = cover::local_path(source) {
+        cover::check(&path).ok()?;
+        std::fs::read(path).ok()?
+    } else {
+        let resp = ureq::get(source).timeout(Duration::from_secs(8)).call().ok()?;
+        let mut buf = Vec::new();
+        resp.into_reader().take(20_000_000).read_to_end(&mut buf).ok()?;
+        buf
+    };
     let img = image::load_from_memory(&buf).ok()?.thumbnail(260, 390).to_rgba8();
     Some(egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()))
 }
@@ -126,6 +133,12 @@ impl App {
             self.status = "Nothing playing in VLC".to_string();
             return;
         };
+        if let Some(path) = cover::local_path(&self.cover) {
+            if let Err(e) = cover::check(&path) {
+                self.status = e;
+                return;
+            }
+        }
         let mut data = overrides::load();
         let mut file = overrides::FileOverride::default();
         if self.season > 0 {
@@ -144,7 +157,11 @@ impl App {
         }
         data.files.insert(url.clone(), file);
         overrides::save(&data);
-        self.status = "Saved".to_string();
+        self.status = if cover::is_local(&self.cover) {
+            "Saved. A cover from a file is uploaded the first time it is shown.".to_string()
+        } else {
+            "Saved".to_string()
+        };
     }
 
     fn reset(&mut self) {
@@ -184,7 +201,13 @@ impl App {
         }
         self.cover_due = None;
         let url = self.cover.trim().to_string();
-        if !url.starts_with("http") {
+        if let Some(path) = cover::local_path(&url) {
+            if let Err(e) = cover::check(&path) {
+                self.preview = None;
+                self.status = e;
+                return;
+            }
+        } else if !url.starts_with("http") {
             self.preview = None;
             return;
         }
@@ -203,6 +226,14 @@ impl eframe::App for App {
             self.on_player(p);
         }
         self.tick_cover(&ctx);
+
+        // Dropping an image file on the window uses it as the cover.
+        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        if let Some(path) = dropped.into_iter().map(|f| f.path().to_path_buf()).find(|p| !p.as_os_str().is_empty()) {
+            self.cover = path.display().to_string();
+            self.status = "Cover set from the dropped file. Press Save to apply it.".to_string();
+            self.schedule_cover();
+        }
 
         egui::CentralPanel::default().show(ui, |ui| {
             ui.weak(&self.file_label);
@@ -226,10 +257,25 @@ impl eframe::App for App {
                         ui.add(wide(&mut self.name));
                         ui.end_row();
 
-                        ui.label("Cover URL");
-                        if ui.add(wide(&mut self.cover).hint_text("https://... image url")).changed() {
-                            self.schedule_cover();
-                        }
+                        ui.label("Cover");
+                        ui.horizontal(|ui| {
+                            let edit = egui::TextEdit::singleline(&mut self.cover)
+                                .desired_width((ui.available_width() - 82.0).max(60.0))
+                                .hint_text("web link or file path (or drop an image here)");
+                            if ui.add(edit).changed() {
+                                self.schedule_cover();
+                            }
+                            if ui.button("Browse...").clicked() {
+                                let picked = rfd::FileDialog::new()
+                                    .set_title("Choose a cover image")
+                                    .add_filter("Images", &["jpg", "jpeg", "png", "webp", "gif"])
+                                    .pick_file();
+                                if let Some(path) = picked {
+                                    self.cover = path.display().to_string();
+                                    self.schedule_cover();
+                                }
+                            }
+                        });
                         ui.end_row();
 
                         ui.label("Season (0 = auto)");

@@ -1,3 +1,4 @@
+use crate::cover;
 use crate::ipc::Ipc;
 use crate::lookup::{self, Found};
 use crate::overrides;
@@ -96,6 +97,8 @@ fn clear(ipc: &mut Option<Ipc>) {
 pub fn run() {
     let client_id = std::env::var("VLC_RPC_CLIENT_ID").unwrap_or_else(|_| "1539979776322965555".to_string());
     let mut cache = lookup::load_cache();
+    let mut uploader = cover::Uploader::new();
+    let mut cover_error: Option<String> = None;
     let mut ov = overrides::load();
     let mut ov_mtime = overrides::mtime();
     let mut ipc: Option<Ipc> = None;
@@ -162,7 +165,26 @@ pub fn run() {
             continue;
         }
 
-        let (vinfo, vfound, vep) = overrides::apply(&info, cur.found.clone(), cur.ep.clone(), &player.url, &ov);
+        let (vinfo, mut vfound, vep) = overrides::apply(&info, cur.found.clone(), cur.ep.clone(), &player.url, &ov);
+        // A cover that is a file on this computer is uploaded once and replaced by its web link,
+        // because Discord can only load images from the web. If that fails, show the looked-up poster.
+        if let Some(f) = vfound.as_mut() {
+            if let Some(local) = f.poster.clone().filter(|p| cover::is_local(p)) {
+                match uploader.resolve(&local) {
+                    Ok(url) => {
+                        f.poster = Some(url);
+                        cover_error = None;
+                    }
+                    Err(e) => {
+                        if cover_error.as_deref() != Some(e.as_str()) {
+                            eprintln!("cover: {e}");
+                            cover_error = Some(e);
+                        }
+                        f.poster = cur.found.as_ref().and_then(|c| c.poster.clone());
+                    }
+                }
+            }
+        }
         let mut activity = build(&player, &vinfo, &vfound, &vep);
         let sig = activity.to_string();
         let start = now_secs() - player.position as i64;
