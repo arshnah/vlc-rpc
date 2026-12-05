@@ -1,5 +1,6 @@
 use crate::cover;
 use crate::ipc::Ipc;
+use crate::listsite;
 use crate::lookup::{self, Found};
 use crate::overrides;
 use crate::parse::{self, Info, Kind};
@@ -40,12 +41,13 @@ fn now_secs() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-fn build(player: &Player, info: &Info, found: &Option<Found>, ep: &Option<String>) -> Value {
-    let shown = found
-        .as_ref()
-        .map(|f| f.name.clone())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| info.title.clone());
+/// The name shown on the card: the looked-up (or overridden) name, else the name parsed from the file.
+fn shown_name(info: &Info, found: &Option<Found>) -> String {
+    found.as_ref().map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| info.title.clone())
+}
+
+fn build(player: &Player, info: &Info, found: &Option<Found>, ep: &Option<String>, list_page: &Option<String>) -> Value {
+    let shown = shown_name(info, found);
 
     let mut state = if info.kind == Kind::Show {
         let tag = match (info.season, info.episode) {
@@ -69,19 +71,21 @@ fn build(player: &Player, info: &Info, found: &Option<Found>, ep: &Option<String
     let poster = found.as_ref().and_then(|f| f.poster.clone()).unwrap_or_else(|| FALLBACK_IMAGE.to_string());
     let mut activity = json!({
         "type": 3,
+        // Discord shows this in place of the application's own name ("Watching <name>")
+        "name": clip(&shown, 128),
         "status_display_type": 2,
         "details": clip(&shown, 128),
         "state": clip(&state, 128),
         "assets": {"large_image": poster, "large_text": clip(&shown, 128)},
     });
-    if let Some(f) = found {
-        if let Some(link) = &f.link {
-            activity["details_url"] = json!(link);
-        }
+    // Clicking the name opens the title on the list wall; titles that are not on it fall back to IMDb or AniList.
+    let fallback = found.as_ref().and_then(|f| f.link.clone());
+    if let Some(link) = list_page.clone().or(fallback) {
+        activity["details_url"] = json!(link);
     }
     activity["buttons"] = json!([
+        {"label": "List", "url": list_page.clone().unwrap_or_else(listsite::wall_url)},
         {"label": "Portfolio", "url": "https://arshnah.in"},
-        {"label": "List", "url": "https://wayledge.wayledge.workers.dev/arsh"},
     ]);
     activity
 }
@@ -98,6 +102,7 @@ pub fn run() {
     let client_id = std::env::var("VLC_RPC_CLIENT_ID").unwrap_or_else(|_| "1539979776322965555".to_string());
     let mut cache = lookup::load_cache();
     let mut uploader = cover::Uploader::new();
+    let mut list_pages = listsite::ListPages::new();
     let mut cover_error: Option<String> = None;
     let mut ov = overrides::load();
     let mut ov_mtime = overrides::mtime();
@@ -185,7 +190,8 @@ pub fn run() {
                 }
             }
         }
-        let mut activity = build(&player, &vinfo, &vfound, &vep);
+        let list_page = list_pages.page(&vinfo, &vfound, &shown_name(&vinfo, &vfound));
+        let mut activity = build(&player, &vinfo, &vfound, &vep, &list_page);
         let sig = activity.to_string();
         let start = now_secs() - player.position as i64;
 

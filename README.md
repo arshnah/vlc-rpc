@@ -83,6 +83,12 @@ Only one copy runs at a time. Start it from a terminal to see its log, and stop 
 
 Open `vlc-rpc-gui.exe` while a file is playing to override what is shown. Overrides live in `%APPDATA%\vlc-rpc\overrides.json`.
 
+## Links to list.arshnah.in
+
+The card shows the title as its name ("Watching 12 Angry Men"), and clicking the title opens its page on the list wall (`list.arshnah.in/arsh/film/...`). The List button goes to the same page. A title that is not on the wall falls back to its IMDb or AniList page, and the button to the wall itself.
+
+The address is worked out the same way the list site works it out (a slug of the title plus an id hashed from it), then checked with a request, so it only links to pages that exist. Set `VLC_RPC_LIST_HANDLE` to use a different wall than `arsh`.
+
 ## Local covers
 
 The cover field takes a web link or an image file on your computer (`C:\Users\me\Pictures\poster.jpg`, `file:///C:/...`, `~/poster.png`). On Windows you can also press Browse or drop an image onto the window.
